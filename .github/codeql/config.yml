@@ -10,6 +10,12 @@ packs:
 # types (QModelIndex, QString, etc.) as LifetimePointerType because they contain
 # private d-pointer fields. We disable it and ship a patched copy in
 # .github/codeql/queries/ that tightens the type classification.
+#
+# The upstream cpp/inconsistent-null-check rule counts index calls bounded by
+# their loop, such as QListWidget::item(i) for i < count(), as unchecked. We
+# disable it and ship a patched copy that ignores them.
 query-filters:
   - exclude:
       id: cpp/use-after-expired-lifetime
+  - exclude:
+      id: cpp/inconsistent-null-check
