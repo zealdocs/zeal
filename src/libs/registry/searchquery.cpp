@@ -25,19 +25,20 @@ SearchQuery SearchQuery::fromString(const QString &str)
     const qsizetype sepAt = str.indexOf(prefixSeparator);
     const qsizetype next = sepAt + 1;
 
-    QString query;
-    QStringList keywords;
     const QStringView rest = QStringView{str}.mid(next);
     if (sepAt > 0 && (!rest.startsWith(u':') || rest.startsWith(u"::"))) {
-        query = str.mid(next).trimmed();
+        QStringList keywords = str.left(sepAt).split(keywordSeparator);
+        for (QString &keyword : keywords) {
+            keyword = keyword.trimmed();
+        }
 
-        const QString keywordStr = str.left(sepAt).trimmed();
-        keywords = keywordStr.split(keywordSeparator);
-    } else {
-        query = str.trimmed();
+        SearchQuery searchQuery(str.mid(next).trimmed(), keywords);
+        // Keep the prefix as typed, so its size matches the raw input.
+        searchQuery.m_keywordPrefix = str.left(next);
+        return searchQuery;
     }
 
-    return SearchQuery(std::move(query), keywords);
+    return SearchQuery(str.trimmed());
 }
 
 QString SearchQuery::toString() const
