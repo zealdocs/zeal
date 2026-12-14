@@ -258,7 +258,6 @@ SearchSidebar::SearchSidebar(const SearchSidebar *other, QWidget *parent)
             m_searchModel->removeSearchResultWithName(name);
         }
 
-        setupSearchBoxCompletions();
         updateEmptyState();
     });
 
@@ -267,6 +266,7 @@ SearchSidebar::SearchSidebar(const SearchSidebar *other, QWidget *parent)
         updateEmptyState();
     });
     connect(registry, &DocsetRegistry::docsetUnloaded, this, [this](const QString &) {
+        setupSearchBoxCompletions();
         updateEmptyState();
     });
     connect(registry, &DocsetRegistry::docsetLoadingStarted, this, &SearchSidebar::updateEmptyState);
@@ -483,10 +483,6 @@ void SearchSidebar::setupSearchBoxCompletions()
         }
 
         completions << keywords.constFirst() + QLatin1Char(':');
-    }
-
-    if (completions.isEmpty()) {
-        return;
     }
 
     m_searchEdit->setCompletions(completions);
