@@ -27,15 +27,12 @@ SearchQuery SearchQuery::fromString(const QString &str)
 
     const QStringView rest = QStringView{str}.mid(next);
     if (sepAt > 0 && (!rest.startsWith(u':') || rest.startsWith(u"::"))) {
-        QStringList keywords = str.left(sepAt).split(keywordSeparator);
-        for (QString &keyword : keywords) {
-            keyword = keyword.trimmed();
+        SearchQuery searchQuery(str.mid(next).trimmed(), str.left(sepAt).split(keywordSeparator));
+        if (searchQuery.hasKeywords()) {
+            // Keep the prefix as typed, so its size matches the raw input.
+            searchQuery.m_keywordPrefix = str.left(next);
+            return searchQuery;
         }
-
-        SearchQuery searchQuery(str.mid(next).trimmed(), keywords);
-        // Keep the prefix as typed, so its size matches the raw input.
-        searchQuery.m_keywordPrefix = str.left(next);
-        return searchQuery;
     }
 
     return SearchQuery(str.trimmed());
@@ -62,13 +59,20 @@ QStringList SearchQuery::keywords() const
 
 void SearchQuery::setKeywords(const QStringList &list)
 {
-    m_keywords = list;
-    if (list.isEmpty()) {
+    m_keywords.clear();
+    for (const QString &keyword : list) {
+        const QString trimmed = keyword.trimmed();
+        if (!trimmed.isEmpty()) {
+            m_keywords.append(trimmed);
+        }
+    }
+
+    if (m_keywords.isEmpty()) {
         m_keywordPrefix.clear();
         return;
     }
 
-    m_keywordPrefix = list.join(keywordSeparator) + prefixSeparator;
+    m_keywordPrefix = m_keywords.join(keywordSeparator) + prefixSeparator;
 }
 
 bool SearchQuery::hasKeywords() const
