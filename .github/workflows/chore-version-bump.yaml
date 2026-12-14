@@ -28,8 +28,10 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
 
       - name: Bump Version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          version="${{ github.event.release.tag_name }}"
+          version="$RELEASE_TAG"
           version="${version#v}"
 
           # Increment patch version.

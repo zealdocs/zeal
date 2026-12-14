@@ -135,7 +135,7 @@ jobs:
 
       - name: Upload Release Assets
         run: |
-          gh release upload ${{ github.ref_name }} --clobber `
+          gh release upload $env:GITHUB_REF_NAME --clobber `
             build/${{ matrix.config.configurePreset }}/${{ matrix.config.uploadPattern }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -224,7 +224,7 @@ jobs:
           subject-path: Zeal-*.AppImage*
 
       - name: Upload Release Assets
-        run: gh release upload ${{ github.ref_name }} --clobber Zeal-*.AppImage*
+        run: gh release upload "$GITHUB_REF_NAME" --clobber Zeal-*.AppImage*
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -283,7 +283,7 @@ jobs:
           subject-path: build/${{ matrix.config.configurePreset }}/zeal-*.*
 
       - name: Upload Release Assets
-        run: gh release upload ${{ github.ref_name }} --clobber build/${{ matrix.config.configurePreset }}/zeal-*.*
+        run: gh release upload "$GITHUB_REF_NAME" --clobber build/${{ matrix.config.configurePreset }}/zeal-*.*
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -308,6 +308,6 @@ jobs:
           permission-discussions: write
 
       - name: Publish Release
-        run: gh release edit ${{ github.ref_name }} --draft=false --discussion-category Announcements --repo ${{ github.repository }}
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --discussion-category Announcements --repo ${{ github.repository }}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}

@@ -31,11 +31,14 @@ jobs:
 
       - name: Extract Version
         id: version
+        env:
+          DISPATCH_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            $version = "${{ inputs.version }}"
+            $version = $env:DISPATCH_VERSION
           } else {
-            $version = "${{ github.event.release.tag_name }}".TrimStart('v')
+            $version = $env:RELEASE_TAG.TrimStart('v')
           }
           Write-Output "Chocolatey package version: $version"
           "version=$version" >> $env:GITHUB_OUTPUT
