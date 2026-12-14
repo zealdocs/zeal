@@ -43,6 +43,11 @@ void SearchEdit::setCompletions(const QStringList &completions)
     m_prefixCompleter->setWidget(this);
 }
 
+void SearchEdit::setDocsetKeywords(const QStringList &keywords)
+{
+    m_docsetKeywords = keywords;
+}
+
 // Clear input with consideration to docset filters
 void SearchEdit::clearQuery()
 {
@@ -160,6 +165,11 @@ QString SearchEdit::currentCompletion() const
 int SearchEdit::queryStart() const
 {
     const Registry::SearchQuery currentQuery = Registry::SearchQuery::fromString(text());
+    // As in DocsetRegistry::runQuery(), a prefix naming no docset is part of the query.
+    if (!currentQuery.hasKeywords(m_docsetKeywords)) {
+        return 0;
+    }
+
     // Keep the filter for the first Escape press
     return currentQuery.query().isEmpty() ? 0 : currentQuery.keywordPrefixSize();
 }

@@ -60,6 +60,7 @@ private:
     void navigateToIndexAndActivate(const QModelIndex &index);
     void navigateToSelectionWithDelay(const QItemSelection &selection);
     void setupSearchBoxCompletions();
+    void updateDocsetKeywords();
     void updateEmptyState();
 
     SearchEdit *m_searchEdit = nullptr;

@@ -118,7 +118,6 @@ SearchSidebar::SearchSidebar(const SearchSidebar *other, QWidget *parent)
     // Setup search input box.
     m_searchEdit = new SearchEdit();
     m_searchEdit->installEventFilter(this);
-    setupSearchBoxCompletions();
 
     // Clone state if `other` is provided.
     if (other != nullptr) {
@@ -272,7 +271,12 @@ SearchSidebar::SearchSidebar(const SearchSidebar *other, QWidget *parent)
     });
     connect(registry, &DocsetRegistry::docsetLoadingStarted, this, &SearchSidebar::updateEmptyState);
     connect(registry, &DocsetRegistry::docsetLoadingFinished, this, &SearchSidebar::updateEmptyState);
+    connect(registry, &DocsetRegistry::docsetLoaded, this, &SearchSidebar::updateDocsetKeywords);
+    connect(registry, &DocsetRegistry::docsetUnloaded, this, &SearchSidebar::updateDocsetKeywords);
 
+    // After connecting, so that a docset loaded in the meantime is not missed.
+    setupSearchBoxCompletions();
+    updateDocsetKeywords();
     updateEmptyState();
 }
 
@@ -486,6 +490,17 @@ void SearchSidebar::setupSearchBoxCompletions()
     }
 
     m_searchEdit->setCompletions(completions);
+}
+
+void SearchSidebar::updateDocsetKeywords()
+{
+    QStringList keywords;
+    const auto docsets = Core::Application::instance()->docsetRegistry()->docsets();
+    for (const Registry::Docset *docset : docsets) {
+        keywords << docset->keywords();
+    }
+
+    m_searchEdit->setDocsetKeywords(keywords);
 }
 
 void SearchSidebar::updateEmptyState()

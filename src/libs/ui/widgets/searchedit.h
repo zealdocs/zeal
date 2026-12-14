@@ -6,6 +6,7 @@
 #define ZEAL_WIDGETUI_SEARCHEDIT_H
 
 #include <QLineEdit>
+#include <QStringList>
 
 class QCompleter;
 class QEvent;
@@ -22,6 +23,7 @@ public:
     void clearQuery();
     void selectQuery();
     void setCompletions(const QStringList &completions);
+    void setDocsetKeywords(const QStringList &keywords);
 
     bool event(QEvent *event) override;
 
@@ -36,6 +38,7 @@ private:
 
     QCompleter *m_prefixCompleter = nullptr;
     QLabel *m_completionLabel = nullptr;
+    QStringList m_docsetKeywords;
 };
 
 } // namespace Zeal::WidgetUi
