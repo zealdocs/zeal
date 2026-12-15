@@ -122,12 +122,14 @@ jobs:
             # sorts above the last release and below the next.
             version=$(git describe --tags --long | sed 's/^v//; s/-\([0-9]*\)-g/^\1.g/')
 
-            # Skip when COPR's latest build already has this version (the version
-            # embeds the commit). An empty result never skips, so a failed or missing
-            # build is retried. Confirm the JSON path against copr-cli; a wrong path
-            # just falls back to always building.
-            last=$(copr-cli get-package "$PROJECT" --name zeal --with-latest-build \
-                     --output-format json 2>/dev/null | jq -r '.latest_build.source_package.version // empty' || true)
+            # Skip when COPR's latest successful build already has this version (the
+            # version embeds the commit). An empty result never skips, so a failed or
+            # missing build is retried.
+            last=$(copr-cli get-package "$PROJECT" --name zeal --with-latest-succeeded-build \
+                     --output-format json 2>/dev/null \
+                   | jq -r '.latest_succeeded_build.source_package.version // empty' || true)
+            # COPR reports version-release, and RPM versions cannot contain '-'.
+            last="${last%-*}"
             if [ -n "$last" ] && [ "$version" = "$last" ]; then
               echo "main has not advanced since the last build (${last}); nothing to do."
               echo "proceed=false" >> "$GITHUB_OUTPUT"
