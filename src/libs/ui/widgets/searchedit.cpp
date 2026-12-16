@@ -41,6 +41,8 @@ void SearchEdit::setCompletions(const QStringList &completions)
     m_prefixCompleter->setCaseSensitivity(Qt::CaseInsensitive);
     m_prefixCompleter->setCompletionMode(QCompleter::InlineCompletion);
     m_prefixCompleter->setWidget(this);
+
+    showCompletions(text());
 }
 
 void SearchEdit::setDocsetKeywords(const QStringList &keywords)
@@ -107,6 +109,9 @@ bool SearchEdit::event(QEvent *event)
 
         break;
     }
+    case QEvent::Show:
+        showCompletions(text());
+        break;
     default:
         break;
     }

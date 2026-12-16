@@ -3,6 +3,7 @@
 
 #include "../searchedit.h"
 
+#include <QLabel>
 #include <QtTest>
 
 using Zeal::WidgetUi::SearchEdit;
@@ -17,6 +18,8 @@ private slots:
     void testSecondEscape();
     void testFocusShortcut_data();
     void testFocusShortcut();
+    void testCompletionHint_data();
+    void testCompletionHint();
 };
 
 void SearchEditTest::testEscape_data()
@@ -93,6 +96,44 @@ void SearchEditTest::testFocusShortcut()
 
     QTest::keyClick(&edit, Qt::Key_K, Qt::ControlModifier);
     QCOMPARE(edit.selectedText(), selected);
+}
+
+void SearchEditTest::testCompletionHint_data()
+{
+    QTest::addColumn<bool>("hidden");
+    QTest::addColumn<QStringList>("completions");
+    QTest::addColumn<QString>("hint");
+
+    QTest::newRow("replaced") << false << QStringList{QStringLiteral("pytest:")} << QStringLiteral("est:");
+    QTest::newRow("cleared") << false << QStringList() << QString();
+    QTest::newRow("replaced while hidden") << true << QStringList{QStringLiteral("pytest:")} << QStringLiteral("est:");
+    QTest::newRow("cleared while hidden") << true << QStringList() << QString();
+}
+
+void SearchEditTest::testCompletionHint()
+{
+    QFETCH(bool, hidden);
+    QFETCH(QStringList, completions);
+    QFETCH(QString, hint);
+
+    SearchEdit edit;
+    edit.setCompletions({QStringLiteral("python:")});
+    edit.show();
+    edit.setText(QStringLiteral("pyt"));
+
+    const auto *label = edit.findChild<QLabel *>(QStringLiteral("completer"));
+    QVERIFY(label != nullptr);
+    QCOMPARE(label->text(), QStringLiteral("hon:"));
+
+    if (hidden) {
+        edit.hide();
+        edit.setCompletions(completions);
+        edit.show();
+    } else {
+        edit.setCompletions(completions);
+    }
+
+    QCOMPARE(label->text(), hint);
 }
 
 QTEST_MAIN(SearchEditTest)
