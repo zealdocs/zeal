@@ -60,8 +60,9 @@ void Settings::applySettings()
         setCustomStyleSheet(QStringLiteral("_zeal_highlightstylesheet"), HighlightOnNavigateCssPath);
     }
 
-    if (QFileInfo::exists(m_appSettings->customCssFile)) {
-        setCustomStyleSheet(QStringLiteral("_zeal_userstylesheet"), m_appSettings->customCssFile);
+    const QString customCssFile = m_appSettings->expandedCustomCssFile();
+    if (QFileInfo::exists(customCssFile)) {
+        setCustomStyleSheet(QStringLiteral("_zeal_userstylesheet"), customCssFile);
     }
 }
 

@@ -48,7 +48,7 @@ Application::Application(quint16 httpServerPort, QObject *parent)
     m_networkManager = new NetworkAccessManager(this);
 
     m_fileManager = new FileManager(this);
-    FileManager::removePendingDeletions(m_settings->docsetPath);
+    FileManager::removePendingDeletions(m_settings->expandedDocsetPath());
     m_httpServer = new HttpServer(httpServerPort, this);
 
     connect(m_networkManager,
@@ -234,7 +234,7 @@ void Application::checkForUpdates(bool quiet)
 void Application::applySettings()
 {
     m_docsetRegistry->setFuzzySearchEnabled(m_settings->isFuzzySearchEnabled);
-    m_docsetRegistry->setStoragePath(m_settings->docsetPath);
+    m_docsetRegistry->setStoragePath(m_settings->expandedDocsetPath());
 
     // HTTP Proxy Settings
     switch (m_settings->proxyType) {

@@ -4,6 +4,7 @@
 #include "settings.h"
 
 #include "application.h"
+#include "pathutils.h"
 
 #include <QApplication>
 #include <QDir>
@@ -268,10 +269,11 @@ void Settings::load()
     settings->endGroup();
 
     // Create the docset storage directory if it doesn't exist.
-    const QFileInfo fi(docsetPath);
+    const QString expandedPath = expandedDocsetPath();
+    const QFileInfo fi(expandedPath);
     if (!fi.exists()) {
-        const QString path = fi.isRelative() ? QCoreApplication::applicationDirPath() + QLatin1String("/") + docsetPath
-                                             : docsetPath;
+        const QString path = fi.isRelative() ? QDir(QCoreApplication::applicationDirPath()).filePath(expandedPath)
+                                             : expandedPath;
         if (!QDir().mkpath(path)) {
             qCWarning(log, "Failed to create docset storage directory '%s'.", qPrintable(path));
         }
@@ -284,6 +286,16 @@ void Settings::load()
                             QUuid::createUuid().toString().mid(1, 36))
                     .toString();
     settings->endGroup();
+}
+
+QString Settings::expandedDocsetPath() const
+{
+    return Detail::expandTildePath(docsetPath, QDir::homePath());
+}
+
+QString Settings::expandedCustomCssFile() const
+{
+    return Detail::expandTildePath(customCssFile, QDir::homePath());
 }
 
 void Settings::save()

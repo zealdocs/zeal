@@ -122,6 +122,8 @@ public:
 
     // Other
     QString docsetPath;
+    QString expandedDocsetPath() const;
+    QString expandedCustomCssFile() const;
 
     explicit Settings(QObject *parent = nullptr);
     ~Settings() override;
