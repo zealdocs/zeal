@@ -5,7 +5,7 @@
 
 #include <QtTest>
 
-using Zeal::Core::Detail::expandTildePath;
+using Zeal::Core::expandTildePath;
 
 class PathUtilsTest : public QObject
 {
@@ -15,6 +15,8 @@ private slots:
     void expandsBareTilde();
     void expandsHomeRelativePath();
     void avoidsDuplicateSeparators();
+    void expandsNamesStartingWithColon();
+    void keepsDotDotSegments();
     void leavesOtherPathsUnchanged();
     void leavesNamedHomePathsUnchanged();
     void leavesTildePathUnchangedWithoutHomePath();
@@ -49,6 +51,30 @@ void PathUtilsTest::avoidsDuplicateSeparators()
              QStringLiteral("/home/zeal/docsets"));
 #else
     QCOMPARE(expandTildePath(QStringLiteral("~/docsets"), QStringLiteral("/")), QStringLiteral("~/docsets"));
+#endif
+}
+
+void PathUtilsTest::expandsNamesStartingWithColon()
+{
+    // QDir treats a leading ':' as a Qt resource path.
+#if defined(Q_OS_UNIX)
+    QCOMPARE(expandTildePath(QStringLiteral("~/:docsets"), QStringLiteral("/home/zeal")),
+             QStringLiteral("/home/zeal/:docsets"));
+    QCOMPARE(expandTildePath(QStringLiteral("~/:docsets"), QStringLiteral("/")), QStringLiteral("/:docsets"));
+#else
+    QCOMPARE(expandTildePath(QStringLiteral("~/:docsets"), QStringLiteral("/home/zeal")), QStringLiteral("~/:docsets"));
+#endif
+}
+
+void PathUtilsTest::keepsDotDotSegments()
+{
+    // Resolving '..' without the filesystem would ignore symlinks.
+#if defined(Q_OS_UNIX)
+    QCOMPARE(expandTildePath(QStringLiteral("~/link/../docsets"), QStringLiteral("/home/zeal")),
+             QStringLiteral("/home/zeal/link/../docsets"));
+#else
+    QCOMPARE(expandTildePath(QStringLiteral("~/link/../docsets"), QStringLiteral("/home/zeal")),
+             QStringLiteral("~/link/../docsets"));
 #endif
 }
 

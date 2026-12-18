@@ -5,9 +5,9 @@
 
 #include <QDir>
 
-namespace Zeal::Core::Detail {
+namespace Zeal::Core {
 
-inline QString expandTildePath(const QString &path, const QString &homePath)
+inline QString expandTildePath(const QString &path, const QString &homePath = QDir::homePath())
 {
 #if defined(Q_OS_UNIX)
     if (homePath.isEmpty()) {
@@ -21,7 +21,10 @@ inline QString expandTildePath(const QString &path, const QString &homePath)
         while (relativePath.startsWith(QLatin1Char('/'))) {
             relativePath.remove(0, 1);
         }
-        return QDir(homePath).filePath(relativePath);
+        if (!homePath.endsWith(QLatin1Char('/'))) {
+            relativePath.prepend(QLatin1Char('/'));
+        }
+        return homePath + relativePath;
     }
 #else
     Q_UNUSED(homePath);
@@ -29,4 +32,4 @@ inline QString expandTildePath(const QString &path, const QString &homePath)
     return path;
 }
 
-} // namespace Zeal::Core::Detail
+} // namespace Zeal::Core

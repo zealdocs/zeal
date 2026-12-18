@@ -290,12 +290,12 @@ void Settings::load()
 
 QString Settings::expandedDocsetPath() const
 {
-    return Detail::expandTildePath(docsetPath, QDir::homePath());
+    return expandTildePath(docsetPath);
 }
 
 QString Settings::expandedCustomCssFile() const
 {
-    return Detail::expandTildePath(customCssFile, QDir::homePath());
+    return expandTildePath(customCssFile);
 }
 
 void Settings::save()
