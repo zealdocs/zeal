@@ -8,6 +8,7 @@
 #include <browser/settings.h>
 #include <browser/webview.h>
 #include <core/application.h>
+#include <core/pathutils.h>
 #include <core/settings.h>
 #include <qxtglobalshortcut/qxtglobalshortcut.h>
 
@@ -159,9 +160,11 @@ SettingsDialog::~SettingsDialog()
 
 void SettingsDialog::chooseCustomCssFile()
 {
+    const QString currentPath = Core::Detail::expandTildePath(QDir::fromNativeSeparators(ui->customCssFileEdit->text()),
+                                                              QDir::homePath());
     const QString file = QFileDialog::getOpenFileName(this,
                                                       tr("Choose CSS File"),
-                                                      ui->customCssFileEdit->text(),
+                                                      currentPath,
                                                       tr("CSS Files (*.css);;All Files (*.*)"));
     if (file.isEmpty()) {
         return;
@@ -172,8 +175,10 @@ void SettingsDialog::chooseCustomCssFile()
 
 void SettingsDialog::chooseDocsetStoragePath()
 {
+    const QString currentPath = Core::Detail::expandTildePath(QDir::fromNativeSeparators(ui->docsetStorageEdit->text()),
+                                                              QDir::homePath());
     // NOLINTNEXTLINE(misc-const-correctness): reassigned under #ifdef PORTABLE_BUILD.
-    QString path = QFileDialog::getExistingDirectory(this, tr("Open Directory"), ui->docsetStorageEdit->text());
+    QString path = QFileDialog::getExistingDirectory(this, tr("Open Directory"), currentPath);
     if (path.isEmpty()) {
         return;
     }

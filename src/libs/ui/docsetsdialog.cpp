@@ -97,7 +97,7 @@ DocsetsDialog::DocsetsDialog(Core::Application *app, QWidget *parent)
     , ui(new Ui::DocsetsDialog())
     , m_application(app)
     , m_docsetRegistry(app->docsetRegistry())
-    , m_isStorageReadOnly(!isDirWritable(app->settings()->docsetPath))
+    , m_isStorageReadOnly(!isDirWritable(app->settings()->expandedDocsetPath()))
 {
     ui->setupUi(this);
 
@@ -125,7 +125,7 @@ DocsetsDialog::DocsetsDialog(Core::Application *app, QWidget *parent)
     ui->statusLabel->clear(); // Clear text shown in the designer mode.
     ui->storageStatusLabel->setVisible(m_isStorageReadOnly);
 
-    const QFileInfo fi(m_application->settings()->docsetPath);
+    const QFileInfo fi(m_application->settings()->expandedDocsetPath());
     ui->storageStatusLabel->setText(fi.exists() ? tr("<b>Docset storage is read only.</b>")
                                                 : tr("<b>Docset storage does not exist.</b>"));
 
@@ -507,7 +507,7 @@ void DocsetsDialog::processDownload(QNetworkReply *reply)
                 if (clearDocsetDirectory(docsetName)) {
                     m_application->extractor()->installTarixDocset(tmpFile->fileName(),
                                                                    indexFile->fileName(),
-                                                                   m_application->settings()->docsetPath,
+                                                                   m_application->settings()->expandedDocsetPath(),
                                                                    docsetDirectoryName);
                 }
                 break;
@@ -582,7 +582,7 @@ void DocsetsDialog::extractionCompleted(const QString &filePath)
 {
     const QString docsetName = docsetNameForTmpFilePath(filePath);
 
-    const QDir dataDir(m_application->settings()->docsetPath);
+    const QDir dataDir(m_application->settings()->expandedDocsetPath());
     const QString docsetPath = dataDir.filePath(docsetName + QLatin1String(".docset"));
 
     // Write metadata about docset
@@ -622,7 +622,7 @@ void DocsetsDialog::extractionError(const QString &filePath, const QString &erro
     delete m_tarixIndexFiles.take(docsetName);
 
     // Remove the partially extracted docset, so it is not loaded on the next start.
-    const QDir dataDir(m_application->settings()->docsetPath);
+    const QDir dataDir(m_application->settings()->expandedDocsetPath());
     const QString docsetDirectoryName = docsetName + QLatin1String(".docset");
     if (dataDir.exists(docsetDirectoryName)) {
         Core::FileManager::removeRecursively(dataDir.filePath(docsetDirectoryName));
@@ -1227,7 +1227,7 @@ void DocsetsDialog::installDownloadedDocset(const QString &docsetName)
     }
 
     m_application->extractor()->extract(tmpFile->fileName(),
-                                        m_application->settings()->docsetPath,
+                                        m_application->settings()->expandedDocsetPath(),
                                         docsetName + QLatin1String(".docset"));
 }
 
@@ -1236,7 +1236,7 @@ bool DocsetsDialog::clearDocsetDirectory(const QString &docsetName)
     const QString docsetDirectoryName = docsetName + QLatin1String(".docset");
 
     // A directory owned by no loaded docset is stale; refuse to merge into it.
-    const QDir dataDir(m_application->settings()->docsetPath);
+    const QDir dataDir(m_application->settings()->expandedDocsetPath());
     if (dataDir.exists(docsetDirectoryName)) {
         const QString docsetPath = dataDir.filePath(docsetDirectoryName);
         const QString installedName = docsetNameForPath(docsetPath);
