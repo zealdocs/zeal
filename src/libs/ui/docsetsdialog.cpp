@@ -18,6 +18,7 @@
 #include <util/humanizer.h>
 
 #include <QClipboard>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -89,6 +90,28 @@ bool drainReply(QNetworkReply *reply, QIODevice *file)
     }
 
     return true;
+}
+
+// Names of the directories used while replacing a docset. They are derived from a hash, so they stay within
+// filesystem name limits for any docset name, and must not end in ".docset", or they would be loaded.
+QString installDirectoryName(const QString &docsetName, QLatin1StringView suffix)
+{
+    const QByteArray hash = QCryptographicHash::hash(docsetName.toUtf8(), QCryptographicHash::Sha256).toHex();
+    return "install-"_L1 + QString::fromLatin1(hash.left(32)) + suffix;
+}
+
+// Docsets are extracted next to their final location and moved into place once complete, so a failed
+// update leaves the installed docset untouched.
+QString stagingDirectoryName(const QString &docsetName)
+{
+    return installDirectoryName(docsetName, ".partial"_L1);
+}
+
+// The installed docset is kept here until its replacement is in place. After an interrupted replacement it
+// may be the only copy, so it must not match the "*.deleteme" pattern that is removed on startup.
+QString backupDirectoryName(const QString &docsetName)
+{
+    return installDirectoryName(docsetName, ".previous"_L1);
 }
 } // namespace
 
@@ -487,7 +510,6 @@ void DocsetsDialog::processDownload(QNetworkReply *reply)
 
     case DownloadType::TarixIndex: {
         const QString docsetName = reply->property(DocsetNameProperty).toString();
-        const QString docsetDirectoryName = docsetName + QLatin1String(".docset");
 
         const QTemporaryFile *tmpFile = m_tmpFiles.value(docsetName);
         if (tmpFile == nullptr) {
@@ -504,11 +526,11 @@ void DocsetsDialog::processDownload(QNetworkReply *reply)
             if (indexFile->open() && indexFile->write(indexData) == indexData.size()) {
                 indexFile->close();
                 m_tarixIndexFiles.insert(docsetName, indexFile);
-                if (clearDocsetDirectory(docsetName)) {
+                if (prepareStagingDirectory(docsetName)) {
                     m_application->extractor()->installTarixDocset(tmpFile->fileName(),
                                                                    indexFile->fileName(),
                                                                    m_application->settings()->expandedDocsetPath(),
-                                                                   docsetDirectoryName);
+                                                                   stagingDirectoryName(docsetName));
                 }
                 break;
             }
@@ -584,6 +606,92 @@ void DocsetsDialog::extractionCompleted(const QString &filePath)
 
     const QDir dataDir(m_application->settings()->expandedDocsetPath());
     const QString docsetPath = dataDir.filePath(docsetName + QLatin1String(".docset"));
+    const QString stagingPath = dataDir.filePath(stagingDirectoryName(docsetName));
+
+    const auto abandonInstallation = [this, &docsetName, &stagingPath] {
+        QListWidgetItem *listItem = findDocsetListItem(docsetName);
+        if (listItem != nullptr) {
+            listItem->setData(DocsetListItemDelegate::ShowProgressRole, false);
+        }
+        delete m_tmpFiles.take(docsetName);
+        delete m_tarixIndexFiles.take(docsetName);
+        Core::FileManager::removeRecursively(stagingPath);
+        updateStatus();
+    };
+
+    // Replace the installed docset only now that the new one is complete, and keep it as a backup until
+    // the new one is in place, so it can be restored if the move fails. A directory owned by no loaded
+    // docset is stale, and is replaced the same way.
+    const QString backupPath = dataDir.filePath(backupDirectoryName(docsetName));
+
+    // A backup left behind by an interrupted replacement is the only copy if the docset directory is gone.
+    if (QFileInfo::exists(backupPath)) {
+        if (QFileInfo::exists(docsetPath)) {
+            Core::FileManager::removeRecursively(backupPath);
+        } else if (!QDir().rename(backupPath, docsetPath)) {
+            qCWarning(log, "Failed to restore '%s' from '%s'.", qPrintable(docsetPath), qPrintable(backupPath));
+        }
+    }
+
+    const bool hasInstalledDirectory = QFileInfo::exists(docsetPath);
+    const QString installedName = hasInstalledDirectory ? docsetNameForPath(docsetPath) : QString();
+
+    // Reloading creates a new Docset, so carry over a pending update to keep it offered after a rollback.
+    std::optional<Registry::Docset::UpdateInfo> installedUpdate;
+    if (!installedName.isEmpty()) {
+        installedUpdate = m_docsetRegistry->docset(installedName)->update();
+    }
+    const auto reloadInstalledDocset = [this, &docsetPath, &installedName, &installedUpdate] {
+        if (installedName.isEmpty()) {
+            return;
+        }
+
+        m_docsetRegistry->loadDocset(docsetPath);
+        if (m_docsetRegistry->contains(installedName)) {
+            m_docsetRegistry->docset(installedName)->setUpdate(installedUpdate);
+        }
+    };
+
+    if (hasInstalledDirectory) {
+        if (!installedName.isEmpty()) {
+            m_docsetRegistry->unloadDocset(installedName);
+        }
+
+        if (!QDir().rename(docsetPath, backupPath)) {
+            qCWarning(log, "Failed to rename '%s' to '%s'.", qPrintable(docsetPath), qPrintable(backupPath));
+            reloadInstalledDocset();
+
+            QMessageBox::warning(this,
+                                 QStringLiteral("Zeal"),
+                                 tr("Cannot remove directory <b>%1</b>! It might be in use"
+                                    " by another process.")
+                                     .arg(docsetPath.toHtmlEscaped()));
+            abandonInstallation();
+            return;
+        }
+    }
+
+    if (!QDir().rename(stagingPath, docsetPath)) {
+        qCWarning(log, "Failed to rename '%s' to '%s'.", qPrintable(stagingPath), qPrintable(docsetPath));
+        if (hasInstalledDirectory) {
+            if (QDir().rename(backupPath, docsetPath)) {
+                reloadInstalledDocset();
+            } else {
+                qCWarning(log, "Failed to restore '%s' from '%s'.", qPrintable(docsetPath), qPrintable(backupPath));
+            }
+        }
+
+        QMessageBox::warning(this,
+                             QStringLiteral("Zeal"),
+                             tr("Cannot move docset <b>%1</b> into <b>%2</b>.")
+                                 .arg(docsetName.toHtmlEscaped(), docsetPath.toHtmlEscaped()));
+        abandonInstallation();
+        return;
+    }
+
+    if (hasInstalledDirectory) {
+        Core::FileManager::removeRecursively(backupPath);
+    }
 
     // Write metadata about docset
     Registry::DocsetMetadata metadata = m_availableDocsets.contains(docsetName) ? m_availableDocsets[docsetName]
@@ -621,11 +729,11 @@ void DocsetsDialog::extractionError(const QString &filePath, const QString &erro
     delete m_tmpFiles.take(docsetName);
     delete m_tarixIndexFiles.take(docsetName);
 
-    // Remove the partially extracted docset, so it is not loaded on the next start.
+    // Remove the partially extracted docset. An installed version, if any, is left untouched.
     const QDir dataDir(m_application->settings()->expandedDocsetPath());
-    const QString docsetDirectoryName = docsetName + QLatin1String(".docset");
-    if (dataDir.exists(docsetDirectoryName)) {
-        Core::FileManager::removeRecursively(dataDir.filePath(docsetDirectoryName));
+    const QString stagingPath = dataDir.filePath(stagingDirectoryName(docsetName));
+    if (QFileInfo::exists(stagingPath)) {
+        Core::FileManager::removeRecursively(stagingPath);
     }
 
     updateStatus();
@@ -1222,51 +1330,37 @@ void DocsetsDialog::installDownloadedDocset(const QString &docsetName)
         return;
     }
 
-    if (!clearDocsetDirectory(docsetName)) {
+    if (!prepareStagingDirectory(docsetName)) {
         return;
     }
 
     m_application->extractor()->extract(tmpFile->fileName(),
                                         m_application->settings()->expandedDocsetPath(),
-                                        docsetName + QLatin1String(".docset"));
+                                        stagingDirectoryName(docsetName));
 }
 
-bool DocsetsDialog::clearDocsetDirectory(const QString &docsetName)
+bool DocsetsDialog::prepareStagingDirectory(const QString &docsetName)
 {
-    const QString docsetDirectoryName = docsetName + QLatin1String(".docset");
-
-    // A directory owned by no loaded docset is stale; refuse to merge into it.
+    // Remove a leftover from an interrupted installation, so the archive is not merged into it.
     const QDir dataDir(m_application->settings()->expandedDocsetPath());
-    if (dataDir.exists(docsetDirectoryName)) {
-        const QString docsetPath = dataDir.filePath(docsetDirectoryName);
-        const QString installedName = docsetNameForPath(docsetPath);
-        bool removed = false;
-        if (!installedName.isEmpty()) {
-            // removeDocset() reports its own failure.
-            removed = removeDocset(installedName);
-        } else {
-            removed = Core::FileManager::removeRecursively(docsetPath);
-            if (!removed) {
-                QMessageBox::warning(this,
-                                     QStringLiteral("Zeal"),
-                                     tr("Cannot remove directory <b>%1</b>! It might be in use"
-                                        " by another process.")
-                                         .arg(docsetPath.toHtmlEscaped()));
-            }
-        }
-
-        if (!removed) {
-            QListWidgetItem *listItem = findDocsetListItem(docsetName);
-            if (listItem != nullptr) {
-                listItem->setData(DocsetListItemDelegate::ShowProgressRole, false);
-            }
-            delete m_tmpFiles.take(docsetName);
-            delete m_tarixIndexFiles.take(docsetName);
-            return false;
-        }
+    const QString stagingPath = dataDir.filePath(stagingDirectoryName(docsetName));
+    if (!QFileInfo::exists(stagingPath) || Core::FileManager::removeRecursively(stagingPath)) {
+        return true;
     }
 
-    return true;
+    QMessageBox::warning(this,
+                         QStringLiteral("Zeal"),
+                         tr("Cannot remove directory <b>%1</b>! It might be in use"
+                            " by another process.")
+                             .arg(stagingPath.toHtmlEscaped()));
+
+    QListWidgetItem *listItem = findDocsetListItem(docsetName);
+    if (listItem != nullptr) {
+        listItem->setData(DocsetListItemDelegate::ShowProgressRole, false);
+    }
+    delete m_tmpFiles.take(docsetName);
+    delete m_tarixIndexFiles.take(docsetName);
+    return false;
 }
 
 bool DocsetsDialog::removeDocset(const QString &name)

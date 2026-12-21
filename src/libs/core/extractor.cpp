@@ -166,10 +166,14 @@ bool Extractor::extractEntries(const QString &sourceFile,
         // See: https://github.com/zealdocs/zeal/issues/1393
         QDir().mkpath(QFileInfo(filePath).absolutePath());
 
+        // A skipped entry would leave an incomplete docset that is then installed as if it were complete.
+        // Failing to create the parent directories above also ends up here.
         QFile file(filePath);
         if (!file.open(QIODevice::WriteOnly)) {
             qCWarning(log, "Cannot open file for writing at '%s'.", qPrintable(pathname));
-            continue;
+            emit error(sourceFile, tr("Failed to write extracted file '%1'.").arg(pathname));
+            archive_read_free(info.archiveHandle);
+            return false;
         }
 
         const void *buffer = nullptr;
