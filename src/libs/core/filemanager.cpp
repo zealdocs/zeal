@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QLoggingCategory>
+#include <QThread>
 
 #include <thread>
 
@@ -16,6 +17,9 @@ namespace Zeal::Core {
 
 namespace {
 Q_LOGGING_CATEGORY(log, "zeal.core.filemanager")
+
+constexpr int RenameAttempts = 5;
+constexpr unsigned long RenameRetryDelayMs = 100;
 } // namespace
 
 FileManager::FileManager(QObject *parent)
@@ -24,6 +28,21 @@ FileManager::FileManager(QObject *parent)
     // Ensure that cache location exists.
     if (!QDir().mkpath(Application::cacheLocation())) {
         qCWarning(log, "Failed to create cache directory '%s'.", qPrintable(Application::cacheLocation()));
+    }
+}
+
+bool FileManager::renameWithRetries(const QString &from, const QString &to)
+{
+    for (int attempt = 1;; ++attempt) {
+        if (QDir().rename(from, to)) {
+            return true;
+        }
+
+        if (attempt == RenameAttempts || !QFileInfo::exists(from) || QFileInfo::exists(to)) {
+            return false;
+        }
+
+        QThread::msleep(RenameRetryDelayMs);
     }
 }
 
@@ -39,7 +58,7 @@ bool FileManager::removeRecursively(const QString &path)
     const QString deletePath = QStringLiteral("%1.%2.deleteme")
                                    .arg(path, QString::number(QDateTime::currentMSecsSinceEpoch()));
 
-    if (!QDir().rename(path, deletePath)) {
+    if (!renameWithRetries(path, deletePath)) {
         qCWarning(log, "Failed to rename '%s' to '%s'.", qPrintable(path), qPrintable(deletePath));
         return false;
     }

@@ -3,6 +3,7 @@
 
 #include "application.h"
 
+#include "docsetinstall.h"
 #include "extractor.h"
 #include "filemanager.h"
 #include "httpserver.h"
@@ -48,6 +49,8 @@ Application::Application(quint16 httpServerPort, QObject *parent)
     m_networkManager = new NetworkAccessManager(this);
 
     m_fileManager = new FileManager(this);
+    // Before docsets are loaded, so a docset left in a backup by an interrupted update is found again.
+    DocsetInstall::recoverInterruptedInstalls(m_settings->expandedDocsetPath());
     FileManager::removePendingDeletions(m_settings->expandedDocsetPath());
     m_httpServer = new HttpServer(httpServerPort, this);
 

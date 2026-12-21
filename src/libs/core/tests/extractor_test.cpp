@@ -57,6 +57,8 @@ private slots:
     void testExtractsRegularEntries();
     void testRejectsPathTraversal();
     void testRejectsTruncatedArchive();
+    void testSkipsUnwritableEntry();
+    void testRejectsFailedFlush();
 };
 
 void ExtractorTest::testExtractsRegularEntries()
@@ -127,6 +129,65 @@ void ExtractorTest::testRejectsTruncatedArchive()
     QVERIFY(errorSpy.count() > 0);
     // The first entry was written before the failure; the install is not reported complete.
     QVERIFY(QFile::exists(dir.filePath(QStringLiteral("Test.docset/Contents/a.txt"))));
+}
+
+void ExtractorTest::testSkipsUnwritableEntry()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    const QString archivePath = dir.filePath(QStringLiteral("docset.tgz"));
+    QVERIFY(writeArchive(archivePath,
+                         {{"Test.docset/Contents/Resources/Documents/page.html", "page"},
+                          {"Test.docset/Contents/Resources/docSet.dsidx", "index"}}));
+
+    // A directory in place of the file makes opening it for writing fail, like a name the filesystem
+    // cannot represent.
+    QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral("Test.docset/Contents/Resources/Documents/page.html"))));
+
+    Extractor extractor;
+    QSignalSpy completedSpy(&extractor, &Extractor::completed);
+    QSignalSpy errorSpy(&extractor, &Extractor::error);
+
+    extractor.extract(archivePath, dir.path(), QStringLiteral("Test.docset"));
+
+    // One unwritable entry does not block the rest of the docset.
+    QCOMPARE(errorSpy.count(), 0);
+    QCOMPARE(completedSpy.count(), 1);
+    QVERIFY(QFile::exists(dir.filePath(QStringLiteral("Test.docset/Contents/Resources/docSet.dsidx"))));
+}
+
+void ExtractorTest::testRejectsFailedFlush()
+{
+#ifndef Q_OS_LINUX
+    QSKIP("Needs /dev/full to make buffered writes fail.");
+#else
+    if (!QFileInfo::exists(QStringLiteral("/dev/full"))) {
+        QSKIP("Needs /dev/full to make buffered writes fail.");
+    }
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    const QString archivePath = dir.filePath(QStringLiteral("docset.tgz"));
+    QVERIFY(writeArchive(archivePath,
+                         {{"Test.docset/Contents/Info.plist", "plist"},
+                          {"Test.docset/Contents/Resources/docSet.dsidx", "index"}}));
+
+    // A small write is only buffered, so writing to a full device fails when the file is flushed.
+    QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral("Test.docset/Contents/Resources"))));
+    QVERIFY(QFile::link(QStringLiteral("/dev/full"),
+                        dir.filePath(QStringLiteral("Test.docset/Contents/Resources/docSet.dsidx"))));
+
+    Extractor extractor;
+    QSignalSpy completedSpy(&extractor, &Extractor::completed);
+    QSignalSpy errorSpy(&extractor, &Extractor::error);
+
+    extractor.extract(archivePath, dir.path(), QStringLiteral("Test.docset"));
+
+    QCOMPARE(completedSpy.count(), 0);
+    QCOMPARE(errorSpy.count(), 1);
+#endif
 }
 
 QTEST_GUILESS_MAIN(ExtractorTest)

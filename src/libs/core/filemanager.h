@@ -16,6 +16,10 @@ public:
     explicit FileManager(QObject *parent = nullptr);
     ~FileManager() override = default;
 
+    // Renames a file or directory, retrying briefly in case another process (e.g. antivirus) has a file in it
+    // open, as is common on Windows right after a rename.
+    static bool renameWithRetries(const QString &from, const QString &to);
+
     static bool removeRecursively(const QString &path);
     static void removePendingDeletions(const QString &path);
 };

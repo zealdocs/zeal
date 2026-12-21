@@ -166,6 +166,8 @@ bool Extractor::extractEntries(const QString &sourceFile,
         // See: https://github.com/zealdocs/zeal/issues/1393
         QDir().mkpath(QFileInfo(filePath).absolutePath());
 
+        // An entry whose name the filesystem cannot represent (e.g. 'operator<.html' on Windows) is skipped,
+        // so it does not block the whole docset. Callers check that the files they need were extracted.
         QFile file(filePath);
         if (!file.open(QIODevice::WriteOnly)) {
             qCWarning(log, "Cannot open file for writing at '%s'.", qPrintable(pathname));
@@ -198,6 +200,14 @@ bool Extractor::extractEntries(const QString &sourceFile,
                 archive_read_free(info.archiveHandle);
                 return false;
             }
+        }
+
+        // Small writes are buffered, so a write error may only be reported here.
+        if (!file.flush()) {
+            qCWarning(log, "Cannot write extracted file data for '%s'.", qPrintable(pathname));
+            emit error(sourceFile, tr("Failed to write extracted file '%1'.").arg(pathname));
+            archive_read_free(info.archiveHandle);
+            return false;
         }
     }
 
