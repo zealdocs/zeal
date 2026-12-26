@@ -57,6 +57,7 @@ private slots:
     void testExtractsRegularEntries();
     void testRejectsPathTraversal();
     void testRejectsTruncatedArchive();
+    void testRejectsUnwritableEntry();
 };
 
 void ExtractorTest::testExtractsRegularEntries()
@@ -127,6 +128,30 @@ void ExtractorTest::testRejectsTruncatedArchive()
     QVERIFY(errorSpy.count() > 0);
     // The first entry was written before the failure; the install is not reported complete.
     QVERIFY(QFile::exists(dir.filePath(QStringLiteral("Test.docset/Contents/a.txt"))));
+}
+
+void ExtractorTest::testRejectsUnwritableEntry()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    const QString archivePath = dir.filePath(QStringLiteral("docset.tgz"));
+    QVERIFY(writeArchive(archivePath,
+                         {{"Test.docset/Contents/Info.plist", "plist"},
+                          {"Test.docset/Contents/Resources/docSet.dsidx", "index"}}));
+
+    // A directory in place of the file makes opening it for writing fail.
+    QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral("Test.docset/Contents/Info.plist"))));
+
+    Extractor extractor;
+    QSignalSpy completedSpy(&extractor, &Extractor::completed);
+    QSignalSpy errorSpy(&extractor, &Extractor::error);
+
+    extractor.extract(archivePath, dir.path(), QStringLiteral("Test.docset"));
+
+    // An incomplete docset must not be reported as installed.
+    QCOMPARE(completedSpy.count(), 0);
+    QVERIFY(errorSpy.count() > 0);
 }
 
 QTEST_GUILESS_MAIN(ExtractorTest)
