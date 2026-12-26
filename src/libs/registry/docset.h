@@ -60,7 +60,7 @@ public:
 
     const QList<std::pair<QString, QUrl>> &symbols(const QString &symbolType) const;
 
-    QList<SearchResult> search(const QString &query, const std::atomic_bool &canceled) const;
+    QList<SearchResult> search(const QString &query, bool fuzzy, const std::atomic_bool &canceled) const;
     QList<SearchResult> relatedLinks(const QUrl &url) const;
 
     // Update availability lives here until a proper docset catalog implementation exists.
@@ -77,9 +77,6 @@ public:
 
     QUrl baseUrl() const;
     void setBaseUrl(const QUrl &baseUrl);
-
-    bool isFuzzySearchEnabled() const;
-    void setFuzzySearchEnabled(bool enabled);
 
     bool isJavaScriptEnabled() const;
 
@@ -119,7 +116,6 @@ private:
     Util::Database *m_db = nullptr;
     std::unique_ptr<Util::TarixArchive> m_tarixArchive;
 
-    bool m_isFuzzySearchEnabled = false;
     bool m_isJavaScriptEnabled = false;
 
     QUrl m_baseUrl;

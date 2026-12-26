@@ -77,7 +77,7 @@ private:
     Core::HttpServer *m_httpServer = nullptr;
 
     QString m_storagePath;
-    bool m_isFuzzySearchEnabled = false;
+    std::atomic_bool m_isFuzzySearchEnabled{false};
 
     QThread *m_thread = nullptr;
     QMap<QString, Docset *> m_docsets;

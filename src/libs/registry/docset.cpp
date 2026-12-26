@@ -426,7 +426,7 @@ const QList<std::pair<QString, QUrl>> &Docset::symbols(const QString &symbolType
     return m_symbols[symbolType];
 }
 
-QList<SearchResult> Docset::search(const QString &query, const std::atomic_bool &canceled) const
+QList<SearchResult> Docset::search(const QString &query, bool fuzzy, const std::atomic_bool &canceled) const
 {
     if (query.isEmpty()) {
         // Keyword prefix only (e.g. "html:") — list all symbols alphabetically.
@@ -458,7 +458,7 @@ QList<SearchResult> Docset::search(const QString &query, const std::atomic_bool 
 
     QString sql;
     if (m_type == Docset::Type::Dash) {
-        if (m_isFuzzySearchEnabled) {
+        if (fuzzy) {
             sql = QStringLiteral("SELECT name, type, path, '', zealScore(?, name) as score"
                                  "  FROM searchIndex"
                                  "  WHERE score > 0"
@@ -471,7 +471,7 @@ QList<SearchResult> Docset::search(const QString &query, const std::atomic_bool 
                       .arg(nameFilter);
         }
     } else {
-        if (m_isFuzzySearchEnabled) {
+        if (fuzzy) {
             sql = QStringLiteral("SELECT name, type, path, fragment, zealScore(?, name) as score"
                                  "  FROM searchIndex"
                                  "  WHERE score > 0"
@@ -493,7 +493,7 @@ QList<SearchResult> Docset::search(const QString &query, const std::atomic_bool 
 
     Util::Statement stmt(*m_db, sql);
     QString likePattern;
-    if (m_isFuzzySearchEnabled || !isAsciiQuery) {
+    if (fuzzy || !isAsciiQuery) {
         stmt.bindText(1, query);
     } else {
         // Unescaped: % and _ are user wildcards, and \ stays literal without ESCAPE.
@@ -501,7 +501,7 @@ QList<SearchResult> Docset::search(const QString &query, const std::atomic_bool 
         stmt.bindText(1, likePattern);
     }
 
-    const bool hasWildcards = !m_isFuzzySearchEnabled && (query.contains(u'%') || query.contains(u'_'));
+    const bool hasWildcards = !fuzzy && (query.contains(u'%') || query.contains(u'_'));
     const QRegularExpression likeRegex = hasWildcards ? likePatternToRegex(query) : QRegularExpression();
 
     QList<SearchResult> results;
@@ -515,7 +515,7 @@ QList<SearchResult> Docset::search(const QString &query, const std::atomic_bool 
         result.score = stmt.value(4).toDouble();
 
         // Compute match positions for highlighting.
-        if (m_isFuzzySearchEnabled) {
+        if (fuzzy) {
             // Fuzzy search: use fuzzy matching algorithm.
             Util::Fuzzy::score(query, result.name, &result.matchPositions);
         } else if (hasWildcards) {
@@ -966,16 +966,6 @@ void Docset::setBaseUrl(const QUrl &baseUrl)
     if (!m_indexFilePath.isEmpty()) {
         m_indexFileUrl = createPageUrl(m_indexFilePath);
     }
-}
-
-bool Docset::isFuzzySearchEnabled() const
-{
-    return m_isFuzzySearchEnabled;
-}
-
-void Docset::setFuzzySearchEnabled(bool enabled)
-{
-    m_isFuzzySearchEnabled = enabled;
 }
 
 bool Docset::isJavaScriptEnabled() const
