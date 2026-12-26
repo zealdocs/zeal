@@ -61,7 +61,6 @@ void DocsetTest::initTestCase()
 
     m_docset = std::make_unique<Docset>(docsetPath);
     QVERIFY(m_docset->isValid());
-    m_docset->setFuzzySearchEnabled(false);
 }
 
 void DocsetTest::testPlainSearch_data()
@@ -90,7 +89,7 @@ void DocsetTest::testPlainSearch()
 
     const std::atomic_bool canceled{false};
     QStringList names;
-    for (const auto &result : m_docset->search(query, canceled)) {
+    for (const auto &result : m_docset->search(query, /*fuzzy=*/false, canceled)) {
         names << result.name;
     }
 

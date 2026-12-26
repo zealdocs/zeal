@@ -106,20 +106,12 @@ void DocsetRegistry::setStoragePath(const QString &path)
 
 bool DocsetRegistry::isFuzzySearchEnabled() const
 {
-    return m_isFuzzySearchEnabled;
+    return m_isFuzzySearchEnabled.load(std::memory_order_relaxed);
 }
 
 void DocsetRegistry::setFuzzySearchEnabled(bool enabled)
 {
-    if (enabled == m_isFuzzySearchEnabled) {
-        return;
-    }
-
-    m_isFuzzySearchEnabled = enabled;
-
-    for (Docset *docset : std::as_const(m_docsets)) {
-        docset->setFuzzySearchEnabled(enabled);
-    }
+    m_isFuzzySearchEnabled.store(enabled, std::memory_order_relaxed);
 }
 
 int DocsetRegistry::count() const
@@ -160,8 +152,6 @@ void DocsetRegistry::registerDocset(Docset *docset)
         delete docset;
         return;
     }
-
-    docset->setFuzzySearchEnabled(m_isFuzzySearchEnabled);
 
     const QString name = docset->name();
     if (m_docsets.contains(name)) {
@@ -318,11 +308,11 @@ void DocsetRegistry::runQuery(const QString &query)
         queryString = query.trimmed();
     }
 
-    const QFuture<QList<SearchResult>> queryFuture = QtConcurrent::mappedReduced(enabledDocsets,
-                                                                                 [this, &queryString](Docset *docset) {
-        return docset->search(queryString, m_cancelSearch);
-    },
-                                                                                 &MergeQueryResults);
+    const bool fuzzy = m_isFuzzySearchEnabled.load(std::memory_order_relaxed);
+    const auto searchDocset = [this, &queryString, fuzzy](Docset *docset) {
+        return docset->search(queryString, fuzzy, m_cancelSearch);
+    };
+    const auto queryFuture = QtConcurrent::mappedReduced(enabledDocsets, searchDocset, &MergeQueryResults);
     QList<SearchResult> results = queryFuture.result();
 
     if (m_cancelSearch.load(std::memory_order_relaxed)) {
