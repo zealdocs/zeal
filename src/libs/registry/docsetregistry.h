@@ -11,6 +11,7 @@
 #include <QObject>
 
 #include <atomic>
+#include <memory>
 
 class QAbstractItemModel;
 class QThread;
@@ -69,7 +70,7 @@ signals:
 private:
     void addDocsetsFromFolder(const QString &path);
     static QStringList collectDocsetPaths(const QString &path);
-    void registerDocset(Docset *docset);
+    void registerDocset(std::shared_ptr<Docset> docset);
     void runQuery(const QString &query);
 
     QAbstractItemModel *m_model = nullptr;
@@ -80,7 +81,7 @@ private:
     std::atomic_bool m_isFuzzySearchEnabled{false};
 
     QThread *m_thread = nullptr;
-    QMap<QString, Docset *> m_docsets;
+    QMap<QString, std::shared_ptr<Docset>> m_docsets;
 
     std::atomic_bool m_isLoadingDocsets{false};
     std::atomic_bool m_cancelSearch{false};

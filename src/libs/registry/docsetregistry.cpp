@@ -32,10 +32,10 @@ void MergeQueryResults(QList<SearchResult> &finalResult, const QList<SearchResul
 
 // Construct a Docset, logging and returning nullptr on any exception so the
 // caller can skip rather than propagate out of QtConcurrent or signal slots.
-Docset *constructDocset(const QString &path)
+std::shared_ptr<Docset> constructDocset(const QString &path)
 {
     try {
-        return new Docset(path);
+        return std::make_shared<Docset>(path);
     } catch (const std::exception &e) {
         qCWarning(log, "Failed to construct docset from '%s': %s.", qPrintable(path), e.what());
     } catch (...) {
@@ -70,7 +70,7 @@ DocsetRegistry::~DocsetRegistry()
     for (const QString &name : names) {
         m_httpServer->unmount(name);
     }
-    qDeleteAll(m_docsets);
+    m_docsets.clear();
 }
 
 QAbstractItemModel *DocsetRegistry::model() const
@@ -136,12 +136,12 @@ QStringList DocsetRegistry::names() const
 
 void DocsetRegistry::loadDocset(const QString &path)
 {
-    if (Docset *docset = constructDocset(path)) {
-        registerDocset(docset);
+    if (auto docset = constructDocset(path)) {
+        registerDocset(std::move(docset));
     }
 }
 
-void DocsetRegistry::registerDocset(Docset *docset)
+void DocsetRegistry::registerDocset(std::shared_ptr<Docset> docset)
 {
     // TODO: Emit error
     if (!docset->isValid()) {
@@ -149,7 +149,6 @@ void DocsetRegistry::registerDocset(Docset *docset)
                   "Could not load docset '%s' from '%s'. Reinstall the docset.",
                   qPrintable(docset->name()),
                   qPrintable(docset->path()));
-        delete docset;
         return;
     }
 
@@ -161,7 +160,7 @@ void DocsetRegistry::registerDocset(Docset *docset)
     // Setup HTTP mount.
     QUrl url;
     if (docset->isArchived()) {
-        url = m_httpServer->mount(name, [docset](const QString &path) {
+        url = m_httpServer->mount(name, [docset = docset.get()](const QString &path) {
             return docset->readDocument(path);
         });
     } else {
@@ -172,13 +171,12 @@ void DocsetRegistry::registerDocset(Docset *docset)
                   "Could not enable docset '%s' from '%s'. Reinstall the docset.",
                   qPrintable(docset->name()),
                   qPrintable(docset->path()));
-        delete docset;
         return;
     }
 
     docset->setBaseUrl(url);
 
-    m_docsets[name] = docset;
+    m_docsets[name] = std::move(docset);
 
     emit docsetLoaded(name);
 }
@@ -187,7 +185,7 @@ void DocsetRegistry::unloadDocset(const QString &name)
 {
     emit docsetAboutToBeUnloaded(name);
     m_httpServer->unmount(name);
-    delete m_docsets.take(name);
+    m_docsets.remove(name);
     emit docsetUnloaded(name);
 }
 
@@ -201,7 +199,7 @@ void DocsetRegistry::unloadAllDocsets()
 
 Docset *DocsetRegistry::docset(const QString &name) const
 {
-    return m_docsets[name];
+    return m_docsets.value(name).get();
 }
 
 Docset *DocsetRegistry::docset(int index) const
@@ -212,14 +210,14 @@ Docset *DocsetRegistry::docset(int index) const
 
     auto it = m_docsets.cbegin();
     std::advance(it, index);
-    return *it;
+    return it->get();
 }
 
 Docset *DocsetRegistry::docsetForUrl(const QUrl &url)
 {
-    for (Docset *docset : std::as_const(m_docsets)) {
+    for (const auto &docset : std::as_const(m_docsets)) {
         if (docset->baseUrl().isParentOf(url)) {
-            return docset;
+            return docset.get();
         }
     }
 
@@ -228,7 +226,13 @@ Docset *DocsetRegistry::docsetForUrl(const QUrl &url)
 
 QList<Docset *> DocsetRegistry::docsets() const
 {
-    return m_docsets.values();
+    QList<Docset *> result;
+    result.reserve(m_docsets.size());
+    for (const auto &docset : m_docsets) {
+        result << docset.get();
+    }
+
+    return result;
 }
 
 void DocsetRegistry::search(const QString &query)
@@ -257,9 +261,9 @@ void DocsetRegistry::addDocsetsFromFolder(const QString &path)
         return;
     }
 
-    const QList<Docset *> docsets = QtConcurrent::blockingMapped(docsetPaths, &constructDocset);
+    const QList<std::shared_ptr<Docset>> docsets = QtConcurrent::blockingMapped(docsetPaths, &constructDocset);
 
-    for (Docset *docset : docsets) {
+    for (const auto &docset : docsets) {
         if (docset != nullptr) {
             registerDocset(docset);
         }
@@ -289,13 +293,13 @@ void DocsetRegistry::runQuery(const QString &query)
 {
     m_cancelSearch.store(false, std::memory_order_relaxed);
 
-    QList<Docset *> enabledDocsets;
+    QList<std::shared_ptr<Docset>> enabledDocsets;
 
     const SearchQuery searchQuery = SearchQuery::fromString(query);
     QString queryString = searchQuery.query();
 
     if (searchQuery.hasKeywords()) {
-        for (Docset *docset : std::as_const(m_docsets)) {
+        for (const auto &docset : std::as_const(m_docsets)) {
             if (searchQuery.hasKeywords(docset->keywords())) {
                 enabledDocsets << docset;
             }
@@ -304,12 +308,12 @@ void DocsetRegistry::runQuery(const QString &query)
 
     // A colon is not always a keyword separator, it can be part of a symbol name, e.g. 'xsl:if'.
     if (enabledDocsets.isEmpty()) {
-        enabledDocsets = docsets();
+        enabledDocsets = m_docsets.values();
         queryString = query.trimmed();
     }
 
     const bool fuzzy = m_isFuzzySearchEnabled.load(std::memory_order_relaxed);
-    const auto searchDocset = [this, &queryString, fuzzy](Docset *docset) {
+    const auto searchDocset = [this, &queryString, fuzzy](const std::shared_ptr<Docset> &docset) {
         return docset->search(queryString, fuzzy, m_cancelSearch);
     };
     const auto queryFuture = QtConcurrent::mappedReduced(enabledDocsets, searchDocset, &MergeQueryResults);
