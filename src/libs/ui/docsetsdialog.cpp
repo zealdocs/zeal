@@ -1275,11 +1275,16 @@ bool DocsetsDialog::removeDocset(const QString &name)
         return true;
     }
 
-    const QString docsetPath = m_docsetRegistry->docset(name)->path();
+    const Registry::Docset *docset = m_docsetRegistry->docset(name);
+    const QString docsetPath = docset->path();
+    const std::optional<Registry::Docset::UpdateInfo> pendingUpdate = docset->update();
     m_docsetRegistry->unloadDocset(name);
     if (!Core::FileManager::removeRecursively(docsetPath)) {
         // The directory survived, so keep the docset usable for the rest of the session.
         m_docsetRegistry->loadDocset(docsetPath);
+        if (Registry::Docset *reloaded = m_docsetRegistry->docset(name)) {
+            reloaded->setUpdate(pendingUpdate);
+        }
 
         const QString error = tr("Cannot remove directory <b>%1</b>! It might be in use"
                                  " by another process.")
