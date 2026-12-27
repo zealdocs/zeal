@@ -11,7 +11,7 @@ add_library(Widgets STATIC
 )
 
 find_package(Qt6 COMPONENTS Svg Widgets REQUIRED)
-target_link_libraries(Widgets PRIVATE Qt6::Svg Qt6::Widgets)
+target_link_libraries(Widgets PRIVATE Registry Qt6::Svg Qt6::Widgets)
 
 zeal_attach_qt_pch(Widgets <QWidget>)
 

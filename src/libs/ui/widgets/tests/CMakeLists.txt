@@ -1,7 +1,7 @@
 find_package(Qt6 REQUIRED COMPONENTS Test Widgets)
 
 add_executable(searchedit_test searchedit_test.cpp)
-target_link_libraries(searchedit_test PRIVATE Widgets Registry Qt6::Test Qt6::Widgets)
+target_link_libraries(searchedit_test PRIVATE Widgets Qt6::Test Qt6::Widgets)
 
 zeal_add_test(searchedit_test)
 # A platform theme inherited from the environment can bind Ctrl+K to DeleteEndOfLine.
