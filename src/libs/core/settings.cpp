@@ -269,14 +269,9 @@ void Settings::load()
     settings->endGroup();
 
     // Create the docset storage directory if it doesn't exist.
-    const QString expandedPath = expandedDocsetPath();
-    const QFileInfo fi(expandedPath);
-    if (!fi.exists()) {
-        const QString path = fi.isRelative() ? QDir(QCoreApplication::applicationDirPath()).filePath(expandedPath)
-                                             : expandedPath;
-        if (!QDir().mkpath(path)) {
-            qCWarning(log, "Failed to create docset storage directory '%s'.", qPrintable(path));
-        }
+    const QString path = expandedDocsetPath();
+    if (!QFileInfo::exists(path) && !QDir().mkpath(path)) {
+        qCWarning(log, "Failed to create docset storage directory '%s'.", qPrintable(path));
     }
 
     settings->beginGroup(GroupInternal);
@@ -290,7 +285,7 @@ void Settings::load()
 
 QString Settings::expandedDocsetPath() const
 {
-    return expandTildePath(docsetPath);
+    return resolveDocsetPath(docsetPath);
 }
 
 QString Settings::expandedCustomCssFile() const
@@ -432,6 +427,23 @@ void Settings::migrate(QSettings *settings)
     settings->beginGroup(GroupInternal);
     const auto version = QVersionNumber::fromString(settings->value(QStringLiteral("version")).toString());
     settings->endGroup();
+
+    //
+    // Pre 0.9.3
+    //
+
+#ifndef PORTABLE_BUILD
+    // Relative docset storage paths used to be resolved against the working directory.
+    if (version < QVersionNumber(0, 9, 3)) {
+        settings->beginGroup(GroupDocsets);
+        const QString path = expandTildePath(settings->value(QStringLiteral("path")).toString());
+        const QFileInfo fi(path);
+        if (!path.isEmpty() && fi.isRelative() && fi.isDir()) {
+            settings->setValue(QStringLiteral("path"), fi.absoluteFilePath());
+        }
+        settings->endGroup();
+    }
+#endif
 
     //
     // 0.6.0

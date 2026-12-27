@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QCoreApplication>
 #include <QDir>
 
 namespace Zeal::Core {
@@ -30,6 +31,11 @@ inline QString expandTildePath(const QString &path, const QString &homePath = QD
     Q_UNUSED(homePath);
 #endif
     return path;
+}
+
+inline QString resolveDocsetPath(const QString &path)
+{
+    return QDir(QCoreApplication::applicationDirPath()).filePath(expandTildePath(path));
 }
 
 } // namespace Zeal::Core

@@ -174,7 +174,7 @@ void SettingsDialog::chooseCustomCssFile()
 
 void SettingsDialog::chooseDocsetStoragePath()
 {
-    const QString currentPath = Core::expandTildePath(QDir::fromNativeSeparators(ui->docsetStorageEdit->text()));
+    const QString currentPath = Core::resolveDocsetPath(QDir::fromNativeSeparators(ui->docsetStorageEdit->text()));
     // NOLINTNEXTLINE(misc-const-correctness): reassigned under #ifdef PORTABLE_BUILD.
     QString path = QFileDialog::getExistingDirectory(this, tr("Open Directory"), currentPath);
     if (path.isEmpty()) {
