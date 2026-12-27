@@ -108,8 +108,10 @@ private:
 
     void enableControls();
     void disableControls();
+    void updateInstalledDocsetsButtons();
 
     QListWidgetItem *findDocsetListItem(const QString &name) const;
+    bool isBusy() const;
     bool updatesAvailable() const;
 
     void enqueueDownload(const DownloadRequest &request);
