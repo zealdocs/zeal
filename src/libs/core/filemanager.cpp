@@ -31,6 +31,12 @@ bool FileManager::removeRecursively(const QString &path)
 {
     qCDebug(log, "Removing '%s'...", qPrintable(path));
 
+    const QFileInfo fileInfo(path);
+    if (!fileInfo.exists() && !fileInfo.isSymLink()) {
+        qCDebug(log, "'%s' is already gone.", qPrintable(path));
+        return true;
+    }
+
     if (!QFileInfo(path).isDir()) {
         qCWarning(log, "'%s' is not a directory.", qPrintable(path));
         return false;
