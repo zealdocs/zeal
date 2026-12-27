@@ -101,6 +101,9 @@ DocsetsDialog::DocsetsDialog(Core::Application *app, QWidget *parent)
 {
     ui->setupUi(this);
 
+    setupInstalledDocsetsTab();
+    setupAvailableDocsetsTab();
+
     const auto loadLibrary = [this]() {
         ui->tabWidget->setEnabled(true);
         loadDocsetList();
@@ -146,8 +149,6 @@ DocsetsDialog::DocsetsDialog(Core::Application *app, QWidget *parent)
         }
     });
 
-    setupInstalledDocsetsTab();
-    setupAvailableDocsetsTab();
     updateInstalledDocsetsEmptyState();
     updateAvailableDocsetsEmptyState();
 
@@ -421,10 +422,6 @@ void DocsetsDialog::processDownload(QNetworkReply *reply)
                 docset->setUpdate(Registry::Docset::UpdateInfo{.version = metadata.latestVersion(),
                                                                .revision = metadata.revision(),
                                                                .size = metadata.size()});
-
-                if (!m_isStorageReadOnly) {
-                    ui->updateAllDocsetsButton->setEnabled(true);
-                }
 
                 ui->installedDocsetList->reset();
             }
@@ -716,19 +713,10 @@ void DocsetsDialog::setupInstalledDocsetsTab()
     });
 
     const QItemSelectionModel *selectionModel = ui->installedDocsetList->selectionModel();
-    connect(selectionModel, &QItemSelectionModel::selectionChanged, this, [this, selectionModel]() {
-        ui->removeDocsetsButton->setEnabled(selectionModel->hasSelection());
-
-        const auto selectedRows = selectionModel->selectedRows();
-        for (const QModelIndex &index : selectedRows) {
-            if (index.data(Registry::ItemDataRole::UpdateAvailableRole).toBool()) {
-                ui->updateSelectedDocsetsButton->setEnabled(true);
-                return;
-            }
-        }
-
-        ui->updateSelectedDocsetsButton->setEnabled(false);
-    });
+    connect(selectionModel,
+            &QItemSelectionModel::selectionChanged,
+            this,
+            &DocsetsDialog::updateInstalledDocsetsButtons);
 
     connect(ui->addFeedButton, &QPushButton::clicked, this, &DocsetsDialog::addDashFeed);
 
@@ -843,7 +831,7 @@ void DocsetsDialog::updateAvailableDocsetsEmptyState()
 
 void DocsetsDialog::enableControls()
 {
-    if (m_isStorageReadOnly || !m_replies.isEmpty() || !m_pendingDownloads.isEmpty() || !m_tmpFiles.isEmpty()) {
+    if (m_isStorageReadOnly || isBusy()) {
         return;
     }
 
@@ -855,6 +843,15 @@ void DocsetsDialog::enableControls()
 
     // Installed docsets
     ui->addFeedButton->setEnabled(true);
+    updateInstalledDocsetsButtons();
+}
+
+void DocsetsDialog::updateInstalledDocsetsButtons()
+{
+    if (m_isStorageReadOnly || isBusy()) {
+        return;
+    }
+
     const QItemSelectionModel *selectionModel = ui->installedDocsetList->selectionModel();
     bool hasSelectedUpdates = false;
     const auto selectedRows = selectionModel->selectedRows();
@@ -900,6 +897,11 @@ QListWidgetItem *DocsetsDialog::findDocsetListItem(const QString &name) const
     }
 
     return nullptr;
+}
+
+bool DocsetsDialog::isBusy() const
+{
+    return !m_replies.isEmpty() || !m_pendingDownloads.isEmpty() || !m_tmpFiles.isEmpty();
 }
 
 bool DocsetsDialog::updatesAvailable() const
@@ -1091,14 +1093,11 @@ void DocsetsDialog::processDocsetList(const QJsonArray &list)
             docset->setUpdate(Registry::Docset::UpdateInfo{.version = metadata.latestVersion(),
                                                            .revision = metadata.revision(),
                                                            .size = metadata.size()});
-
-            if (!m_isStorageReadOnly) {
-                ui->updateAllDocsetsButton->setEnabled(true);
-            }
         }
     }
 
     ui->installedDocsetList->reset();
+    updateInstalledDocsetsButtons();
 
     // Reapply the filter after repopulating the list.
     updateDocsetFilter(ui->docsetFilterInput->text());
