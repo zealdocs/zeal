@@ -6,6 +6,7 @@
 #include <QtTest>
 
 using Zeal::Core::expandTildePath;
+using Zeal::Core::resolveDocsetPath;
 
 class PathUtilsTest : public QObject
 {
@@ -20,6 +21,8 @@ private slots:
     void leavesOtherPathsUnchanged();
     void leavesNamedHomePathsUnchanged();
     void leavesTildePathUnchangedWithoutHomePath();
+    void resolvesRelativeDocsetPath();
+    void leavesAbsoluteDocsetPathUnchanged();
 };
 
 void PathUtilsTest::expandsBareTilde()
@@ -94,6 +97,21 @@ void PathUtilsTest::leavesTildePathUnchangedWithoutHomePath()
 {
     const QString path = QStringLiteral("~/docsets");
     QCOMPARE(expandTildePath(path, QString()), path);
+}
+
+void PathUtilsTest::resolvesRelativeDocsetPath()
+{
+    const QString previousPath = QDir::currentPath();
+    QVERIFY(QDir::setCurrent(QDir::rootPath()));
+    const QString path = resolveDocsetPath(QStringLiteral("docsets"));
+    QVERIFY(QDir::setCurrent(previousPath));
+    QCOMPARE(path, QCoreApplication::applicationDirPath() + QStringLiteral("/docsets"));
+}
+
+void PathUtilsTest::leavesAbsoluteDocsetPathUnchanged()
+{
+    const QString path = QDir::rootPath() + QStringLiteral("docsets");
+    QCOMPARE(resolveDocsetPath(path), path);
 }
 
 QTEST_GUILESS_MAIN(PathUtilsTest)
