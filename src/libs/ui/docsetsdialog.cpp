@@ -717,6 +717,12 @@ void DocsetsDialog::setupInstalledDocsetsTab()
             &QItemSelectionModel::selectionChanged,
             this,
             &DocsetsDialog::updateInstalledDocsetsButtons);
+    // The model lives on another thread, so removing selected rows does not emit selectionChanged.
+    connect(installedModel, &QAbstractItemModel::rowsRemoved, this, &DocsetsDialog::updateInstalledDocsetsButtons);
+    connect(m_docsetRegistry,
+            &Registry::DocsetRegistry::docsetLoadingFinished,
+            this,
+            &DocsetsDialog::updateInstalledDocsetsButtons);
 
     connect(ui->addFeedButton, &QPushButton::clicked, this, &DocsetsDialog::addDashFeed);
 
@@ -848,7 +854,7 @@ void DocsetsDialog::enableControls()
 
 void DocsetsDialog::updateInstalledDocsetsButtons()
 {
-    if (m_isStorageReadOnly || isBusy()) {
+    if (m_isStorageReadOnly || isBusy() || m_docsetRegistry->isLoading()) {
         return;
     }
 
