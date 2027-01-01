@@ -22,3 +22,8 @@ add_executable(pathutils_test pathutils_test.cpp)
 target_link_libraries(pathutils_test PRIVATE Qt6::Test)
 
 zeal_add_test(pathutils_test)
+
+add_executable(filemanager_test filemanager_test.cpp)
+target_link_libraries(filemanager_test PRIVATE Core Qt6::Test)
+
+zeal_add_test(filemanager_test)
