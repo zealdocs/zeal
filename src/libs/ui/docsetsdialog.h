@@ -114,7 +114,7 @@ private:
     bool isBusy() const;
     bool updatesAvailable() const;
 
-    void enqueueDownload(const DownloadRequest &request);
+    void enqueueDownload(DownloadRequest request);
     void startDownload(const DownloadRequest &request);
     void startPendingDownloads();
     void cancelDownloads();
