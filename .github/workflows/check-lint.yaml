@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Run clang-format
-        uses: cpp-linter/cpp-linter-action@v2
+        uses: cpp-linter/cpp-linter-action@v3
         id: linter
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
